@@ -1,0 +1,84 @@
+import { pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
+import { MODEL_REPOS, type ModelId, type WorkerIn, type WorkerOut, type Word } from '../lib/types'
+
+const post = (message: WorkerOut) => (self as unknown as Worker).postMessage(message)
+
+type Device = 'webgpu' | 'wasm'
+
+let cached: { key: string; asr: AutomaticSpeechRecognitionPipeline } | null = null
+
+async function hasWebGPU(): Promise<boolean> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
+  if (!gpu) return false
+  try {
+    return (await gpu.requestAdapter()) !== null
+  } catch {
+    return false
+  }
+}
+
+async function build(model: ModelId, device: Device) {
+  const dtype =
+    device === 'webgpu'
+      ? ({ encoder_model: 'fp32', decoder_model_merged: 'q4' } as const)
+      : ('q8' as const)
+  return (await pipeline('automatic-speech-recognition', MODEL_REPOS[model], {
+    device,
+    dtype,
+    progress_callback: (p: { status: string; file?: string; progress?: number }) => {
+      if (p.status === 'progress' && p.file && typeof p.progress === 'number') {
+        post({ type: 'download', file: p.file, progress: p.progress })
+      }
+    },
+  })) as AutomaticSpeechRecognitionPipeline
+}
+
+async function getPipeline(model: ModelId) {
+  post({ type: 'status', status: 'loading' })
+  const preferred: Device = (await hasWebGPU()) ? 'webgpu' : 'wasm'
+  const key = `${model}:${preferred}`
+  if (cached?.key === key) {
+    post({ type: 'device', device: preferred })
+    return cached.asr
+  }
+  try {
+    const asr = await build(model, preferred)
+    cached = { key, asr }
+    post({ type: 'device', device: preferred })
+    return asr
+  } catch (error) {
+    if (preferred === 'wasm') throw error
+    // WebGPU failed to start: fall back to the slower WASM backend.
+    const asr = await build(model, 'wasm')
+    cached = { key: `${model}:wasm`, asr }
+    post({ type: 'device', device: 'wasm' })
+    return asr
+  }
+}
+
+self.onmessage = async (event: MessageEvent<WorkerIn>) => {
+  const { audio, model, language } = event.data
+  try {
+    const asr = await getPipeline(model)
+    post({ type: 'status', status: 'transcribing' })
+    const output = await asr(audio, {
+      return_timestamps: 'word',
+      chunk_length_s: 30,
+      stride_length_s: 5,
+      task: 'transcribe',
+      ...(language ? { language } : {}),
+    })
+    type Chunk = { text: string; timestamp: [number | null, number | null] }
+    const result = (Array.isArray(output) ? output[0] : output) as {
+      text: string
+      chunks?: Chunk[]
+    }
+    const words: Word[] = (result.chunks ?? []).map((chunk) => {
+      const [start, end] = chunk.timestamp
+      return { text: chunk.text.trim(), start: start ?? 0, end: end ?? start ?? 0 }
+    })
+    post({ type: 'result', words, text: result.text.trim() })
+  } catch (error) {
+    post({ type: 'error', message: error instanceof Error ? error.message : String(error) })
+  }
+}
