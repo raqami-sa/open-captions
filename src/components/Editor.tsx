@@ -54,6 +54,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const activeRowRef = useRef<HTMLLIElement>(null)
+  const linesRef = useRef<HTMLOListElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -122,8 +123,17 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
   const active = useMemo(() => findActive(lines, time), [lines, time])
   const activeLineId = active?.line.id
 
+  // Keep the playing line visible inside the list only. (scrollIntoView would also scroll the
+  // whole page and push the video out of sight while it plays.)
   useEffect(() => {
-    activeRowRef.current?.scrollIntoView({ block: 'nearest' })
+    const list = linesRef.current
+    const row = activeRowRef.current
+    if (!list || !row) return
+    if (row.offsetTop < list.scrollTop) {
+      list.scrollTop = row.offsetTop
+    } else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight
+    }
   }, [activeLineId])
 
   const seek = (t: number) => {
@@ -173,6 +183,8 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
 
   return (
     <section className="editor">
+      {/* The preview stays pinned at the top so captions are always visible while you edit. */}
+      <div className="stage">
       <div className="preview">
         <video
           ref={videoRef}
@@ -221,6 +233,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
           />
         ))}
         <div className="playhead" style={{ left: `${Math.min(time / total, 1) * 100}%` }} />
+      </div>
       </div>
 
       <fieldset className="panel style-panel">
@@ -356,7 +369,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
         <small>{t('editor.saved', { count: lines.length })}</small>
       </div>
 
-      <ol className="lines">
+      <ol className="lines" ref={linesRef}>
         {lines.map((line, li) => (
           <li
             key={line.id}
