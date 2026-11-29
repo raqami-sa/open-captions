@@ -308,3 +308,51 @@ summary:focus-visible {
   outline: 2px solid #1e88e5;
   outline-offset: 2px;
 }
+
+/* ---- Source picker ---- */
+.source {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.tab {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.tab.on {
+  border-bottom-color: #1e88e5;
+  opacity: 1;
+}
+
+.stack {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.muted {
+  margin: 0;
+  opacity: 0.75;
+}
+
+.ok {
+  margin: 0;
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+input[type='url'] {
+  font: inherit;
+  padding: 0.5rem;
+}

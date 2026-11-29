@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Editor } from './components/Editor'
+import { SourcePicker } from './components/SourcePicker'
 import { DecodeError, decodeToMono16k } from './lib/audio'
 import { groupWords, type CaptionLine } from './lib/captions'
 import { clearProject, loadProject, saveProject } from './lib/storage'
@@ -222,15 +223,7 @@ export default function App() {
 
       {!editing && (
         <section className="panel">
-          <label>
-            {t('input.file')}
-            <input
-              type="file"
-              accept="video/*,audio/*"
-              disabled={busy}
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
+          <SourcePicker disabled={busy} onFile={setFile} />
           <div className="row">
             <label>
               {t('input.language')}
