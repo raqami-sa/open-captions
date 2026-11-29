@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 131 on Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: webgpu
+    attributes:
+      label: Does the page say it is using your graphics card or processor?
+      options:
+        - Graphics card
+        - Processor (slower)
+        - I did not get that far
+  - type: input
+    id: file
+    attributes:
+      label: File type and length
+      placeholder: MP4, 3 minutes, Arabic
+  - type: textarea
+    id: details
+    attributes:
+      label: Error details
+      description: Paste the text under "Details" if the page showed it.

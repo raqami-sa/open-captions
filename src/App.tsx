@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Editor } from './components/Editor'
-import { decodeToMono16k } from './lib/audio'
+import { DecodeError, decodeToMono16k } from './lib/audio'
 import { groupWords, type CaptionLine } from './lib/captions'
 import { clearProject, loadProject, saveProject } from './lib/storage'
 import type { ModelId, WorkerIn, WorkerOut } from './lib/types'
 import { useHistory } from './lib/useHistory'
+import { useI18n } from './i18n/context'
+import { LOCALES, type Lang, type MessageKey } from './i18n/messages'
 
+// Language names are shown in their own script so speakers can always find theirs.
 const LANGUAGES: { value: string; label: string }[] = [
-  { value: '', label: 'Auto-detect / تلقائي' },
   { value: 'arabic', label: 'العربية' },
   { value: 'english', label: 'English' },
   { value: 'french', label: 'Français' },
@@ -27,17 +29,43 @@ const LANGUAGES: { value: string; label: string }[] = [
 
 type Phase = 'idle' | 'decoding' | 'loading' | 'transcribing' | 'done' | 'error'
 
+interface Failure {
+  key: MessageKey
+  detail: string
+}
+
+const LONG_FILE_MINUTES = 20
+
+/** Turn a low-level error into a short message the user can act on. */
+function classify(error: unknown): Failure {
+  const detail = error instanceof Error ? error.message : String(error)
+  if (error instanceof DecodeError) return { key: 'error.decode', detail: '' }
+  if (/failed to fetch|networkerror|load failed|network request|offline/i.test(detail)) {
+    return { key: 'error.network', detail }
+  }
+  if (/out of memory|allocation|memory|array buffer/i.test(detail) || error instanceof RangeError) {
+    return { key: 'error.memory', detail }
+  }
+  return { key: 'error.generic', detail }
+}
+
 export default function App() {
+  const { t, lang, setLang } = useI18n()
   const workerRef = useRef<Worker | null>(null)
+  const downloadsRef = useRef(new Map<string, { loaded: number; total: number }>())
   const [file, setFile] = useState<File | null>(null)
   /** The file whose captions are being edited. */
   const [source, setSource] = useState<File | null>(null)
   const [language, setLanguage] = useState('')
   const [model, setModel] = useState<ModelId>('base')
   const [phase, setPhase] = useState<Phase>('idle')
-  const [download, setDownload] = useState<{ file: string; progress: number } | null>(null)
+  const [downloadMB, setDownloadMB] = useState<{ loaded: number; total: number } | null>(null)
+  // True only when files really are being fetched; a cached model reports instant, complete progress.
+  const [downloading, setDownloading] = useState(false)
   const [device, setDevice] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [longMinutes, setLongMinutes] = useState<number | null>(null)
+  const [elapsed, setElapsed] = useState(0)
   const [restored, setRestored] = useState(false)
   const history = useHistory<CaptionLine[]>([])
   const { reset } = history
@@ -49,8 +77,7 @@ export default function App() {
     let cancelled = false
     void loadProject().then((saved) => {
       if (cancelled || !saved || !saved.lines.length) return
-      const restoredFile = new File([saved.file], saved.name, { type: saved.type })
-      setSource(restoredFile)
+      setSource(new File([saved.file], saved.name, { type: saved.type }))
       reset(saved.lines)
       setRestored(true)
       setPhase('done')
@@ -75,6 +102,17 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [history.value, phase, source])
 
+  // Elapsed seconds while transcribing, so a long run never looks frozen.
+  useEffect(() => {
+    if (phase !== 'transcribing') return
+    const started = Date.now()
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000)
+    return () => {
+      clearInterval(id)
+      setElapsed(0)
+    }
+  }, [phase])
+
   function getWorker() {
     if (workerRef.current) return workerRef.current
     const worker = new Worker(new URL('./worker/whisper.worker.ts', import.meta.url), {
@@ -86,12 +124,26 @@ export default function App() {
         case 'device':
           setDevice(message.device)
           break
-        case 'download':
-          setDownload({ file: message.file, progress: message.progress })
+        case 'download': {
+          const files = downloadsRef.current
+          files.set(message.file, { loaded: message.loaded, total: message.total })
+          if (message.loaded < message.total) setDownloading(true)
+          let loaded = 0
+          let total = 0
+          for (const f of files.values()) {
+            loaded += f.loaded
+            total += f.total
+          }
+          setDownloadMB({ loaded: loaded / 1e6, total: total / 1e6 })
           break
+        }
         case 'status':
           setPhase(message.status)
-          if (message.status === 'transcribing') setDownload(null)
+          if (message.status === 'transcribing') {
+            downloadsRef.current.clear()
+            setDownloadMB(null)
+            setDownloading(false)
+          }
           break
         case 'result':
           reset(groupWords(message.words))
@@ -99,10 +151,16 @@ export default function App() {
           setPhase('done')
           break
         case 'error':
-          setError(message.message)
+          setFailure(classify(new Error(message.message)))
           setPhase('error')
           break
       }
+    }
+    // A worker that dies (for example out of memory) must not leave the page "working" forever.
+    worker.onerror = (event) => {
+      workerRef.current = null
+      setFailure(classify(new Error(event.message || 'worker crashed')))
+      setPhase('error')
     }
     workerRef.current = worker
     return worker
@@ -111,15 +169,20 @@ export default function App() {
   async function start() {
     if (!file) return
     setSource(file)
-    setError(null)
-    setDownload(null)
+    setFailure(null)
+    setDownloadMB(null)
+    setDownloading(false)
+    setLongMinutes(null)
+    downloadsRef.current.clear()
     setPhase('decoding')
     try {
       const audio = await decodeToMono16k(file)
+      const minutes = Math.round(audio.length / 16000 / 60)
+      if (minutes >= LONG_FILE_MINUTES) setLongMinutes(minutes)
       const request: WorkerIn = { type: 'transcribe', audio, model, language: language || null }
       getWorker().postMessage(request, [audio.buffer])
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setFailure(classify(e))
       setPhase('error')
     }
   }
@@ -138,18 +201,29 @@ export default function App() {
 
   return (
     <main className="app">
+      <header className="top">
+        <label className="lang-switch">
+          <span className="sr-only">{t('lang.label')}</span>
+          <select
+            value={lang}
+            aria-label={t('lang.label')}
+            onChange={(e) => setLang(e.target.value as Lang)}
+          >
+            {(Object.keys(LOCALES) as Lang[]).map((code) => (
+              <option key={code} value={code}>
+                {LOCALES[code].name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </header>
       <h1>Open Captions</h1>
-      <p className="tagline">
-        Free, private AI transcription in your browser. Your file never leaves your device.
-      </p>
-      <p className="tagline" dir="rtl" lang="ar">
-        تفريغ صوتي مجاني وخاص داخل متصفحك. ملفك لا يغادر جهازك.
-      </p>
+      <p className="tagline">{t('app.tagline')}</p>
 
       {!editing && (
         <section className="panel">
           <label>
-            Video or audio file
+            {t('input.file')}
             <input
               type="file"
               accept="video/*,audio/*"
@@ -159,12 +233,13 @@ export default function App() {
           </label>
           <div className="row">
             <label>
-              Language
+              {t('input.language')}
               <select
                 value={language}
                 disabled={busy}
                 onChange={(e) => setLanguage(e.target.value)}
               >
+                <option value="">{t('input.auto')}</option>
                 {LANGUAGES.map((l) => (
                   <option key={l.value} value={l.value}>
                     {l.label}
@@ -173,20 +248,20 @@ export default function App() {
               </select>
             </label>
             <label>
-              Model
+              {t('input.model')}
               <select
                 value={model}
                 disabled={busy}
                 onChange={(e) => setModel(e.target.value as ModelId)}
               >
-                <option value="tiny">Tiny (fastest)</option>
-                <option value="base">Base (balanced)</option>
-                <option value="small">Small (most accurate)</option>
+                <option value="tiny">{t('model.tiny')}</option>
+                <option value="base">{t('model.base')}</option>
+                <option value="small">{t('model.small')}</option>
               </select>
             </label>
           </div>
           <button onClick={start} disabled={!file || busy}>
-            {busy ? 'Working…' : 'Transcribe'}
+            {busy ? t('action.working') : t('action.transcribe')}
           </button>
         </section>
       )}
@@ -194,17 +269,41 @@ export default function App() {
       {phase !== 'idle' && !editing && (
         <section className="panel" aria-live="polite">
           <strong>
-            {phase === 'decoding' && 'Reading audio…'}
-            {phase === 'loading' && 'Loading model (first run downloads it)…'}
-            {phase === 'transcribing' && 'Transcribing…'}
-            {phase === 'done' && 'No speech found in this file.'}
-            {phase === 'error' && 'Something went wrong'}
+            {phase === 'decoding' && t('phase.decoding')}
+            {phase === 'loading' && t(downloading ? 'phase.loadingFirst' : 'phase.loading')}
+            {phase === 'transcribing' && t('phase.transcribing', { seconds: elapsed })}
+            {phase === 'done' && t('phase.empty')}
+            {phase === 'error' && t('phase.error')}
           </strong>
-          {device && <small> · {device === 'webgpu' ? 'WebGPU' : 'CPU (slower)'}</small>}
-          {phase === 'loading' && download && (
-            <progress max={100} value={download.progress} title={download.file} />
+          {device && (
+            <small>{t(device === 'webgpu' ? 'device.webgpu' : 'device.wasm')}</small>
           )}
-          {error && <p className="error">{error}</p>}
+          {phase === 'loading' && downloading && downloadMB && (
+            <>
+              <progress max={downloadMB.total} value={downloadMB.loaded} />
+              <small>
+                {t('download.progress', {
+                  loaded: downloadMB.loaded.toFixed(0),
+                  total: downloadMB.total.toFixed(0),
+                })}
+              </small>
+            </>
+          )}
+          {device === 'wasm' && busy && <p className="note">{t('warn.cpu')}</p>}
+          {longMinutes !== null && busy && (
+            <p className="note">{t('warn.long', { minutes: longMinutes })}</p>
+          )}
+          {failure && (
+            <div className="error" role="alert">
+              <p>{t(failure.key)}</p>
+              {failure.detail && (
+                <details>
+                  <summary>{t('error.details')}</summary>
+                  <code>{failure.detail}</code>
+                </details>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -212,8 +311,8 @@ export default function App() {
         <>
           <div className="toolbar">
             <strong>{source.name}</strong>
-            {restored && <small>Restored from your last session</small>}
-            <button onClick={() => void startOver()}>Start over</button>
+            {restored && <small>{t('restored')}</small>}
+            <button onClick={() => void startOver()}>{t('action.startOver')}</button>
           </div>
           <Editor
             file={source}

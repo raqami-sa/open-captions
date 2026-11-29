@@ -1,34 +1,52 @@
 # Open Captions
 
-Free, open-source AI captions in your browser. Transcribe, style, and export animated word-by-word captions. Your video never leaves your device.
+Free, open-source AI captions in your browser. Transcribe with Whisper, edit, style, and export animated word-by-word captions. **Your video never leaves your device.**
 
 **Live demo:** https://raqami-sa.github.io/open-captions/
 
-> Status: Phase 3 done (5 caption styles, Arabic/RTL rendering, MP4/SRT/VTT/ASS export). See [docs/STUDY.md](docs/STUDY.md) and [docs/PLAN.md](docs/PLAN.md).
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Exported 9:16 video with animated word-by-word captions" width="220">
+</p>
+
+| English interface | واجهة عربية (RTL) |
+|---|---|
+| ![Editor with live caption preview](docs/images/editor-en.jpg) | ![Arabic interface](docs/images/editor-ar.jpg) |
 
 ## Features
-- [x] Local Whisper transcription (WebGPU, with CPU fallback), word-level timestamps
-- [x] Language selector with auto-detect
-- [x] Caption editor: fix words, split and merge lines, timeline, live preview
-- [x] Undo/redo (Ctrl+Z / Ctrl+Y) and autosave in the browser
-- [x] Word-level animated styles: classic, word highlight, pop, karaoke, boxed
-- [x] Arabic and RTL rendering with 3 bundled fonts (Cairo, Tajawal, Almarai)
-- [x] 9:16 / 1:1 / 16:9 formats with a safe-area guide
-- [x] Export MP4 (captions burned in, encoded in the browser), SRT, VTT, ASS
-- [ ] Transcribe from a link (see [docs/PLAN.md](docs/PLAN.md))
-- No account, no watermark, no length limit
+- **Local transcription:** Whisper runs in your browser (WebGPU, with a slower CPU fallback). No account, no upload, no watermark, no length limit.
+- **90+ spoken languages** supported by Whisper, with auto-detect.
+- **Caption editor:** fix words, split and merge lines, timeline, live preview, undo/redo (Ctrl+Z / Ctrl+Y), autosave on your device.
+- **5 caption styles:** classic, word highlight, pop, karaoke, boxed.
+- **Arabic and right-to-left text** drawn correctly (letter shaping and word order), with 3 bundled fonts: Cairo, Tajawal, Almarai.
+- **Formats:** 9:16, 1:1, 16:9, with a safe-area guide for Reels, TikTok and Shorts.
+- **Export:** MP4 with captions burned in (encoded in the browser), plus SRT, VTT and ASS (with word-level karaoke timing).
+- **Interface:** English and Arabic. [Add your language](CONTRIBUTING.md#add-or-improve-a-language) with one JSON file.
+
+## Browser support
+Chrome and Edge (current versions) are recommended: they have WebGPU for fast transcription and WebCodecs for MP4 export. It was developed and tested in a Chromium browser. Firefox and Safari have not been tested; without WebGPU transcription falls back to the CPU and is slower.
+
+## How your data is handled
+Files are processed in your browser. The only network requests are the app itself and the Whisper model download from Hugging Face on first use; the model is then cached by your browser. Your last project (file and captions) is kept in your browser's storage so a reload does not lose work. "Start over" deletes it.
 
 ## Development
 ```
 npm install
 npm run dev
+npm run lint
+npm run build
 ```
+Stack: Vite, React, TypeScript, [transformers.js](https://github.com/huggingface/transformers.js) (Whisper), [mediabunny](https://github.com/Vanilagy/mediabunny) (MP4 encoding).
 
 ## Roadmap
-See [docs/PLAN.md](docs/PLAN.md).
+- [x] Local transcription with word timestamps
+- [x] Caption editor, styles, Arabic/RTL rendering, exports
+- [ ] Transcribe from a link (direct media links, tab audio capture, optional local helper). See [docs/PLAN.md](docs/PLAN.md).
+- [ ] Caption translation, emoji and sticker overlays, batch export, silence removal
+
+See [docs/STUDY.md](docs/STUDY.md) for the market study and [docs/PLAN.md](docs/PLAN.md) for the build plan.
 
 ## Contributing
-Contributions are welcome, especially translations and caption styles.
+Contributions are welcome, especially translations, caption styles and testing on other browsers. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 MIT
@@ -36,4 +54,4 @@ MIT
 ---
 
 ## نبذة بالعربي
-أداة مجانية ومفتوحة المصدر لتوليد كابشن متحرك كلمة بكلمة داخل المتصفح، بدون رفع الفيديو لأي خادم، مع دعم كامل للعربية والكتابة من اليمين لليسار. المرحلة الأولى (التفريغ الصوتي المحلي بتوقيت كل كلمة) اكتملت.
+أداة مجانية ومفتوحة المصدر لتفريغ الصوت وتوليد كابشن متحرك كلمة بكلمة داخل المتصفح، **بدون رفع الفيديو لأي خادم**. تدعم العربية والكتابة من اليمين لليسار في الرسم والواجهة، وتصدّر MP4 وSRT وVTT وASS. المشاركة والترجمة إلى لغات أخرى مرحّب بها.

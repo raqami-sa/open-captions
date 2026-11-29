@@ -1,5 +1,13 @@
 const WHISPER_SAMPLE_RATE = 16000
 
+/** The browser could not decode this file's audio. */
+export class DecodeError extends Error {
+  constructor() {
+    super('decode')
+    this.name = 'DecodeError'
+  }
+}
+
 /**
  * Decode any audio/video file the browser can play into mono Float32 PCM at
  * 16 kHz, which is what Whisper expects. Runs entirely on the user's device.
@@ -12,9 +20,7 @@ export async function decodeToMono16k(file: File): Promise<Float32Array> {
     try {
       decoded = await ctx.decodeAudioData(bytes)
     } catch {
-      throw new Error(
-        'Could not read audio from this file. Try an MP4, MOV, WebM, MP3 or WAV file.',
-      )
+      throw new DecodeError()
     }
     const channels = decoded.numberOfChannels
     const mono = new Float32Array(decoded.length)

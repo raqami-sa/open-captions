@@ -24,7 +24,7 @@ export type WorkerIn = {
 
 export type WorkerOut =
   | { type: 'device'; device: 'webgpu' | 'wasm' }
-  | { type: 'download'; file: string; progress: number }
+  | { type: 'download'; file: string; loaded: number; total: number }
   | { type: 'status'; status: 'loading' | 'transcribing' }
   | { type: 'result'; words: Word[]; text: string }
   | { type: 'error'; message: string }

@@ -15,12 +15,13 @@ export interface CaptionStyle {
   outline: boolean
 }
 
-export const PRESETS: { id: Preset; label: string }[] = [
-  { id: 'classic', label: 'Classic' },
-  { id: 'highlight', label: 'Word highlight' },
-  { id: 'pop', label: 'Pop' },
-  { id: 'karaoke', label: 'Karaoke' },
-  { id: 'boxed', label: 'Boxed' },
+/** Display names live in the locale files (`preset.<id>`). */
+export const PRESETS: { id: Preset }[] = [
+  { id: 'classic' },
+  { id: 'highlight' },
+  { id: 'pop' },
+  { id: 'karaoke' },
+  { id: 'boxed' },
 ]
 
 /** Export resolution for each aspect ratio. */

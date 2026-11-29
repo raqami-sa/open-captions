@@ -1,5 +1,11 @@
-import { pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
+import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
+import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
+import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 import { MODEL_REPOS, type ModelId, type WorkerIn, type WorkerOut, type Word } from '../lib/types'
+
+// By default the runtime fetches its WebAssembly files from a public CDN. Serve them from this
+// app instead, so nothing but the model download leaves the device and the app can work offline.
+if (env.backends.onnx.wasm) env.backends.onnx.wasm.wasmPaths = { mjs: ortMjs, wasm: ortWasm }
 
 const post = (message: WorkerOut) => (self as unknown as Worker).postMessage(message)
 
@@ -25,9 +31,9 @@ async function build(model: ModelId, device: Device) {
   return (await pipeline('automatic-speech-recognition', MODEL_REPOS[model], {
     device,
     dtype,
-    progress_callback: (p: { status: string; file?: string; progress?: number }) => {
-      if (p.status === 'progress' && p.file && typeof p.progress === 'number') {
-        post({ type: 'download', file: p.file, progress: p.progress })
+    progress_callback: (p: { status: string; file?: string; loaded?: number; total?: number }) => {
+      if (p.status === 'progress' && p.file && p.total) {
+        post({ type: 'download', file: p.file, loaded: p.loaded ?? 0, total: p.total })
       }
     },
   })) as AutomaticSpeechRecognitionPipeline

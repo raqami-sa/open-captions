@@ -12,6 +12,8 @@ import {
 } from '../lib/captions'
 import { downloadBlob, toAss, toSrt, toVtt } from '../lib/exporters'
 import { ensureFonts, FONTS, type FontName } from '../lib/fonts'
+import { useI18n } from '../i18n/context'
+import type { MessageKey } from '../i18n/messages'
 import { drawCaption, drawCover, drawSafeArea } from '../lib/renderer'
 import {
   ASPECTS,
@@ -40,7 +42,15 @@ const fmt = (s: number) => {
 
 const PREVIEW_SHORT_SIDE = 540
 
+/** Position a line on the timeline, clamped so a segment never overflows the bar. */
+function segmentStyle(line: CaptionLine, total: number) {
+  const left = Math.min((lineStart(line) / total) * 100, 99.6)
+  const width = Math.max(((lineEnd(line) - lineStart(line)) / total) * 100, 0.4)
+  return { left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }
+}
+
 export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Props) {
+  const { t } = useI18n()
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const activeRowRef = useRef<HTMLLIElement>(null)
@@ -180,12 +190,12 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
           width={previewW}
           height={previewH}
           style={{ aspectRatio: `${previewW} / ${previewH}` }}
-          aria-label="Caption preview"
+          aria-label={t('editor.preview')}
         />
       </div>
 
-      <div className="transport">
-        <button onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
+      <div className="transport" dir="ltr">
+        <button onClick={togglePlay}>{playing ? t('editor.pause') : t('editor.play')}</button>
         <input
           type="range"
           min={0}
@@ -193,22 +203,19 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
           step={0.01}
           value={Math.min(time, total)}
           onChange={(e) => seek(Number(e.target.value))}
-          aria-label="Seek"
+          aria-label={t('editor.seek')}
         />
         <small className="clock">
           {fmt(time)} / {fmt(total)}
         </small>
       </div>
 
-      <div className="timeline" aria-label="Timeline">
+      <div className="timeline" dir="ltr" aria-label={t('editor.timeline')}>
         {lines.map((line) => (
           <button
             key={line.id}
             className={line.id === activeLineId ? 'segment on' : 'segment'}
-            style={{
-              left: `${(lineStart(line) / total) * 100}%`,
-              width: `${Math.max(((lineEnd(line) - lineStart(line)) / total) * 100, 0.4)}%`,
-            }}
+            style={segmentStyle(line, total)}
             title={lineText(line)}
             onClick={() => seek(lineStart(line))}
           />
@@ -217,10 +224,10 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
       </div>
 
       <fieldset className="panel style-panel">
-        <legend>Style</legend>
+        <legend>{t('style.title')}</legend>
         <div className="grid">
           <label>
-            Format
+            {t('style.format')}
             <select
               value={aspect}
               onChange={(e) => {
@@ -229,23 +236,23 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
                 patch({ position: ASPECTS[next].position })
               }}
             >
-              <option value="9:16">9:16 (Reels, TikTok, Shorts)</option>
-              <option value="1:1">1:1 (Square)</option>
-              <option value="16:9">16:9 (YouTube)</option>
+              <option value="9:16">{t('style.format916')}</option>
+              <option value="1:1">{t('style.format11')}</option>
+              <option value="16:9">{t('style.format169')}</option>
             </select>
           </label>
           <label>
-            Caption style
+            {t('style.preset')}
             <select value={style.preset} onChange={(e) => patch({ preset: e.target.value as Preset })}>
               {PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {t(`preset.${p.id}` as MessageKey)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Font
+            {t('style.font')}
             <select value={style.font} onChange={(e) => patch({ font: e.target.value as FontName })}>
               {FONTS.map((f) => (
                 <option key={f} value={f}>
@@ -255,7 +262,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
             </select>
           </label>
           <label>
-            Size
+            {t('style.size')}
             <input
               type="range"
               min={4}
@@ -266,7 +273,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
             />
           </label>
           <label>
-            Position
+            {t('style.position')}
             <input
               type="range"
               min={4}
@@ -276,11 +283,11 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
             />
           </label>
           <label>
-            Text colour
+            {t('style.textColor')}
             <input type="color" value={style.color} onChange={(e) => patch({ color: e.target.value })} />
           </label>
           <label>
-            Highlight colour
+            {t('style.highlightColor')}
             <input
               type="color"
               value={style.highlight}
@@ -293,27 +300,27 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
               checked={style.outline}
               onChange={(e) => patch({ outline: e.target.checked })}
             />
-            Outline
+            {t('style.outline')}
           </label>
           <label className="check">
             <input type="checkbox" checked={showSafe} onChange={(e) => setShowSafe(e.target.checked)} />
-            Safe-area guide
+            {t('style.safeArea')}
           </label>
         </div>
       </fieldset>
 
       <fieldset className="panel">
-        <legend>Export</legend>
+        <legend>{t('export.title')}</legend>
         <div className="toolbar">
           {exporting === null ? (
             <button onClick={() => void runExport()} disabled={!lines.length}>
-              Export MP4 ({ASPECTS[aspect].w}×{ASPECTS[aspect].h})
+              {t('export.mp4', { size: `${ASPECTS[aspect].w}×${ASPECTS[aspect].h}` })}
             </button>
           ) : (
             <>
               <progress max={1} value={exporting} />
               <small>{Math.round(exporting * 100)}%</small>
-              <button onClick={() => abortRef.current?.abort()}>Cancel</button>
+              <button onClick={() => abortRef.current?.abort()}>{t('export.cancel')}</button>
             </>
           )}
           <button onClick={() => downloadBlob(`${baseName}.srt`, text(toSrt(lines), 'text/plain'))}>
@@ -328,17 +335,25 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
             ASS
           </button>
         </div>
-        {exportError && <p className="error">{exportError}</p>}
+        {exportError && (
+          <div className="error" role="alert">
+            <p>{t('error.generic')}</p>
+            <details>
+              <summary>{t('error.details')}</summary>
+              <code>{exportError}</code>
+            </details>
+          </div>
+        )}
       </fieldset>
 
       <div className="toolbar">
         <button onClick={undo} disabled={!canUndo} title="Ctrl+Z">
-          Undo
+          {t('editor.undo')}
         </button>
         <button onClick={redo} disabled={!canRedo} title="Ctrl+Y">
-          Redo
+          {t('editor.redo')}
         </button>
-        <small>{lines.length} lines · edits are saved automatically on this device</small>
+        <small>{t('editor.saved', { count: lines.length })}</small>
       </div>
 
       <ol className="lines">
@@ -348,7 +363,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
             ref={line.id === activeLineId ? activeRowRef : undefined}
             className={line.id === activeLineId ? 'line on' : 'line'}
           >
-            <button className="time" onClick={() => seek(lineStart(line))} title="Jump to line">
+            <button className="time" onClick={() => seek(lineStart(line))} title={t('editor.jump')}>
               {fmt(lineStart(line))}
             </button>
             <div className="words">
@@ -357,8 +372,8 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
                   {wi > 0 && (
                     <button
                       className="tiny"
-                      title="Start a new line here"
-                      aria-label="Split line before this word"
+                      title={t('editor.split')}
+                      aria-label={t('editor.split')}
                       onClick={() => commit((c) => splitLine(c, line.id, w.id))}
                     >
                       ↵
@@ -368,7 +383,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
                     dir="auto"
                     defaultValue={w.text}
                     size={Math.max(w.text.length, 2)}
-                    aria-label="Word"
+                    aria-label={t('editor.word')}
                     onFocus={() => seek(w.start)}
                     onBlur={(e) => {
                       const value = e.target.value
@@ -378,8 +393,8 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
                   />
                   <button
                     className="tiny"
-                    title="Delete word"
-                    aria-label="Delete word"
+                    title={t('editor.deleteWord')}
+                    aria-label={t('editor.deleteWord')}
                     onClick={() => commit((c) => deleteWord(c, line.id, w.id))}
                   >
                     ×
@@ -390,10 +405,10 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
             {li < lines.length - 1 && (
               <button
                 className="merge"
-                title="Merge with the next line"
+                title={t('editor.mergeTitle')}
                 onClick={() => commit((c) => mergeWithNext(c, line.id))}
               >
-                Merge ↓
+                {t('editor.merge')}
               </button>
             )}
           </li>
