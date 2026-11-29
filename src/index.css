@@ -85,3 +85,145 @@ td {
   text-align: start;
   border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
 }
+
+/* ---- Editor ---- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.toolbar small {
+  opacity: 0.7;
+  flex: 1;
+}
+
+.editor {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.preview {
+  position: relative;
+  background: #000;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.preview video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+}
+
+.overlay {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 14%;
+  padding: 0 1rem;
+  text-align: center;
+  font-size: clamp(1.1rem, 4vw, 1.8rem);
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 2px 6px #000, 0 0 3px #000;
+  pointer-events: none;
+}
+
+.word.active {
+  color: #ffd600;
+}
+
+.timeline {
+  position: relative;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.segment {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.segment.on {
+  background: #ffb300;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #e53935;
+  pointer-events: none;
+}
+
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 45vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.375rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+}
+
+.line.on {
+  border-color: #ffb300;
+  background: color-mix(in srgb, #ffb300 12%, transparent);
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+  min-width: 3.5rem;
+}
+
+.words {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.chip input {
+  font: inherit;
+  padding: 0.125rem 0.25rem;
+  min-width: 1.5rem;
+}
+
+.tiny {
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+.tiny:hover {
+  opacity: 1;
+}
+
+.merge {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}

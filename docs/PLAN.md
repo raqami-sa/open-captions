@@ -42,5 +42,13 @@ Check: works on current Chrome and Edge; tested on a mid-range laptop.
 ## After MVP
 Translate captions, emoji/sticker overlays, batch export, silence removal, plugin styles.
 
+### Transcribe from a link (no upload)
+Requested feature: paste a YouTube / X link and get captions without uploading a file.
+A static browser app cannot download those videos (CORS, and the platforms block it), so it needs one of:
+1. **Direct media links** (`.mp4`, `.mp3`, `.webm`) fetched in the browser. Works only when the host sends CORS headers.
+2. **Tab / system audio capture** (`getDisplayMedia`): play the video in another tab and capture its audio locally. No download, no server.
+3. **Optional local helper** (`yt-dlp` behind a small localhost server the user runs themselves). Keeps files on the user's machine. Only for content the user has the right to use; subject to each platform's terms.
+A public hosted downloader is out of scope: it is costly, breaks the "nothing leaves your device" promise and carries legal risk.
+
 ## Rule for each phase
 Do not start the next phase until the check passes.

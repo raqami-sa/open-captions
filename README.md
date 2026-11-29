@@ -4,12 +4,13 @@ Free, open-source AI captions in your browser. Transcribe, style, and export ani
 
 **Live demo:** https://raqami-sa.github.io/open-captions/
 
-> Status: Phase 1 done (local Whisper transcription with word timestamps). See [docs/STUDY.md](docs/STUDY.md) and [docs/PLAN.md](docs/PLAN.md).
+> Status: Phase 2 done (caption editor with live preview, undo/redo, autosave). See [docs/STUDY.md](docs/STUDY.md) and [docs/PLAN.md](docs/PLAN.md).
 
 ## Features
 - [x] Local Whisper transcription (WebGPU, with CPU fallback), word-level timestamps
 - [x] Language selector with auto-detect
-- [ ] Caption editor
+- [x] Caption editor: fix words, split and merge lines, timeline, live preview
+- [x] Undo/redo (Ctrl+Z / Ctrl+Y) and autosave in the browser
 - [ ] Word-level animated styles: highlight, pop, karaoke
 - [ ] First-class Arabic and RTL rendering
 - [ ] Export MP4, SRT, VTT, ASS
