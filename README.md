@@ -14,7 +14,8 @@ Free, open-source AI captions in your browser. Transcribe with Whisper, edit, st
 
 ## Features
 - **Local transcription:** Whisper runs in your browser (WebGPU, with a slower CPU fallback). No account, no upload, no watermark, no length limit.
-- **90+ spoken languages** supported by Whisper, with auto-detect.
+- **90+ spoken languages** supported by Whisper, with auto-detect. Four model sizes; for Arabic use **Large v3 Turbo** (selected automatically when you choose Arabic). See [Accuracy](#accuracy).
+- **Framing:** fill the frame (drag and zoom to choose what is visible) or show the whole video over a blurred background. Useful for tab recordings with page borders.
 - **Caption editor:** fix words, split and merge lines, timeline, live preview, undo/redo (Ctrl+Z / Ctrl+Y), autosave on your device.
 - **5 caption styles:** classic, word highlight, pop, karaoke, boxed.
 - **Arabic and right-to-left text** drawn correctly (letter shaping and word order), with 3 bundled fonts: Cairo, Tajawal, Almarai.
@@ -25,6 +26,17 @@ Free, open-source AI captions in your browser. Transcribe with Whisper, edit, st
 
 ## Browser support
 Chrome and Edge (current versions) are recommended: they have WebGPU for fast transcription and WebCodecs for MP4 export. It was developed and tested in a Chromium browser. Firefox and Safari have not been tested; without WebGPU transcription falls back to the CPU and is slower.
+
+## Accuracy
+Arabic transcription depends heavily on the model size. Measured here as word error rate (lower is better) on 8 clean, read Arabic clips (Egyptian Arabic, FLEURS validation set, about 86 seconds), in a Chromium browser with WebGPU:
+
+| Model | Word error rate | Download |
+|---|---|---|
+| Base | 51% | about 120 MB |
+| Small | 26% | about 590 MB |
+| Large v3 Turbo | 11% | about 760 MB |
+
+Real videos with dialect, background music or noise will score worse than clean read speech, and this is a small test, so treat the numbers as a guide to the differences between models. Large v3 Turbo needs WebGPU; without it the app uses Small. The editor is there to fix the remaining mistakes quickly.
 
 ## How your data is handled
 Files are processed in your browser. The only network requests are the app itself and the Whisper model download from Hugging Face on first use; the model is then cached by your browser. If you paste a link, the browser (or your local helper) downloads that link directly; nothing goes through a server of ours. Your last project (file and captions) is kept in your browser's storage so a reload does not lose work. "Start over" deletes it.

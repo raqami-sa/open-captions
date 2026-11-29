@@ -23,11 +23,17 @@ async function hasWebGPU(): Promise<boolean> {
   }
 }
 
+// Quantised weights keep downloads and memory manageable. The large model needs the smaller
+// 4-bit encoder to fit in browser memory.
+function dtypeFor(model: ModelId, device: Device) {
+  if (device === 'wasm') return 'q8' as const
+  return model === 'turbo'
+    ? ({ encoder_model: 'q4', decoder_model_merged: 'q4' } as const)
+    : ({ encoder_model: 'fp32', decoder_model_merged: 'q4' } as const)
+}
+
 async function build(model: ModelId, device: Device) {
-  const dtype =
-    device === 'webgpu'
-      ? ({ encoder_model: 'fp32', decoder_model_merged: 'q4' } as const)
-      : ('q8' as const)
+  const dtype = dtypeFor(model, device)
   return (await pipeline('automatic-speech-recognition', MODEL_REPOS[model], {
     device,
     dtype,
@@ -39,9 +45,17 @@ async function build(model: ModelId, device: Device) {
   })) as AutomaticSpeechRecognitionPipeline
 }
 
-async function getPipeline(model: ModelId) {
+/** The large model is far too slow on a CPU, so use Small there and tell the user. */
+function downgradeForCpu(model: ModelId): ModelId {
+  if (model !== 'turbo') return model
+  post({ type: 'note', note: 'turboNeedsGpu' })
+  return 'small'
+}
+
+async function getPipeline(requested: ModelId) {
   post({ type: 'status', status: 'loading' })
   const preferred: Device = (await hasWebGPU()) ? 'webgpu' : 'wasm'
+  const model = preferred === 'wasm' ? downgradeForCpu(requested) : requested
   const key = `${model}:${preferred}`
   if (cached?.key === key) {
     post({ type: 'device', device: preferred })
@@ -55,8 +69,9 @@ async function getPipeline(model: ModelId) {
   } catch (error) {
     if (preferred === 'wasm') throw error
     // WebGPU failed to start: fall back to the slower WASM backend.
-    const asr = await build(model, 'wasm')
-    cached = { key: `${model}:wasm`, asr }
+    const cpuModel = downgradeForCpu(model)
+    const asr = await build(cpuModel, 'wasm')
+    cached = { key: `${cpuModel}:wasm`, asr }
     post({ type: 'device', device: 'wasm' })
     return asr
   }

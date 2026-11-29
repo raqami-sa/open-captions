@@ -58,7 +58,10 @@ export default function App() {
   /** The file whose captions are being edited. */
   const [source, setSource] = useState<File | null>(null)
   const [language, setLanguage] = useState('')
-  const [model, setModel] = useState<ModelId>('base')
+  const [model, setModel] = useState<ModelId>('small')
+  // Until the user picks a model, we choose one that suits the spoken language.
+  const [modelChosen, setModelChosen] = useState(false)
+  const [turboNote, setTurboNote] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
   const [downloadMB, setDownloadMB] = useState<{ loaded: number; total: number } | null>(null)
   // True only when files really are being fetched; a cached model reports instant, complete progress.
@@ -125,6 +128,9 @@ export default function App() {
         case 'device':
           setDevice(message.device)
           break
+        case 'note':
+          setTurboNote(true)
+          break
         case 'download': {
           const files = downloadsRef.current
           files.set(message.file, { loaded: message.loaded, total: message.total })
@@ -171,6 +177,7 @@ export default function App() {
     if (!file) return
     setSource(file)
     setFailure(null)
+    setTurboNote(false)
     setDownloadMB(null)
     setDownloading(false)
     setLongMinutes(null)
@@ -230,7 +237,12 @@ export default function App() {
               <select
                 value={language}
                 disabled={busy}
-                onChange={(e) => setLanguage(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value
+                  setLanguage(next)
+                  // Arabic needs a large model to be accurate; pick one unless the user already chose.
+                  if (!modelChosen) setModel(next === 'arabic' ? 'turbo' : 'small')
+                }}
               >
                 <option value="">{t('input.auto')}</option>
                 {LANGUAGES.map((l) => (
@@ -245,14 +257,21 @@ export default function App() {
               <select
                 value={model}
                 disabled={busy}
-                onChange={(e) => setModel(e.target.value as ModelId)}
+                onChange={(e) => {
+                  setModel(e.target.value as ModelId)
+                  setModelChosen(true)
+                }}
               >
                 <option value="tiny">{t('model.tiny')}</option>
                 <option value="base">{t('model.base')}</option>
                 <option value="small">{t('model.small')}</option>
+                <option value="turbo">{t('model.turbo')}</option>
               </select>
             </label>
           </div>
+          {language === 'arabic' && (model === 'tiny' || model === 'base') && (
+            <p className="note">{t('warn.arabicSmallModel')}</p>
+          )}
           <button onClick={start} disabled={!file || busy}>
             {busy ? t('action.working') : t('action.transcribe')}
           </button>
@@ -283,6 +302,7 @@ export default function App() {
             </>
           )}
           {device === 'wasm' && busy && <p className="note">{t('warn.cpu')}</p>}
+          {turboNote && busy && <p className="note">{t('warn.turboCpu')}</p>}
           {longMinutes !== null && busy && (
             <p className="note">{t('warn.long', { minutes: longMinutes })}</p>
           )}

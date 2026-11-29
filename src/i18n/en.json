@@ -5,9 +5,9 @@
   "input.language": "Spoken language",
   "input.auto": "Auto-detect",
   "input.model": "Model",
-  "model.tiny": "Tiny (fastest)",
-  "model.base": "Base (balanced)",
-  "model.small": "Small (most accurate)",
+  "model.tiny": "Tiny (fastest, least accurate)",
+  "model.base": "Base (fast, weak for Arabic)",
+  "model.small": "Small (balanced, about 590 MB)",
   "action.transcribe": "Transcribe",
   "action.working": "Working…",
   "action.startOver": "Start over",
@@ -87,5 +87,14 @@
   "tab.stop": "Stop and use recording",
   "tab.err.unsupported": "This browser cannot capture a tab. Use Chrome or Edge on a computer.",
   "tab.err.denied": "Capture was cancelled.",
-  "tab.err.noAudio": "No sound was shared. Choose a browser tab and tick “Share tab audio”."
+  "tab.err.noAudio": "No sound was shared. Choose a browser tab and tick “Share tab audio”.",
+  "model.turbo": "Large v3 Turbo (most accurate, about 760 MB)",
+  "warn.arabicSmallModel": "Tiny and Base make many mistakes in Arabic. Choose Small, or Large v3 Turbo for the best accuracy.",
+  "warn.turboCpu": "Your browser has no WebGPU, so the Small model is used instead of Large v3 Turbo.",
+  "style.fit": "Video in frame",
+  "style.fitCover": "Fill the frame (crop)",
+  "style.fitContain": "Show the whole video (blurred background)",
+  "style.zoom": "Zoom",
+  "style.resetFraming": "Reset framing",
+  "style.dragHint": "Drag the preview to move the video inside the frame, and use Zoom to cut away black bars or page edges."
 }

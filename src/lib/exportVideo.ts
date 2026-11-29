@@ -17,6 +17,7 @@ import {
 } from 'mediabunny'
 import type { CaptionLine } from './captions'
 import { ensureFonts } from './fonts'
+import { coverRegion, drawFrame, type Framing } from './framing'
 import { drawCaption } from './renderer'
 import { ASPECTS, type AspectId, type CaptionStyle } from './style'
 
@@ -25,6 +26,7 @@ export interface ExportOptions {
   lines: CaptionLine[]
   style: CaptionStyle
   aspect: AspectId
+  framing: Framing
   onProgress: (fraction: number) => void
   signal: AbortSignal
 }
@@ -53,7 +55,7 @@ async function pickAudioCodec(): Promise<AudioCodec | null> {
  * Render the video with captions burned in and encode it to MP4, entirely in the browser
  * (WebCodecs). The original audio is re-encoded and kept.
  */
-export async function exportMp4({ file, lines, style, aspect, onProgress, signal }: ExportOptions) {
+export async function exportMp4({ file, lines, style, aspect, framing, onProgress, signal }: ExportOptions) {
   const { w, h } = ASPECTS[aspect]
   await ensureFonts()
 
@@ -92,10 +94,33 @@ export async function exportMp4({ file, lines, style, aspect, onProgress, signal
 
     const renderVideo = async () => {
       if (videoTrack) {
-        const sink = new CanvasSink(videoTrack, { width: w, height: h, fit: 'cover', poolSize: 3 })
+        const srcW = videoTrack.displayWidth
+        const srcH = videoTrack.displayHeight
+        // Fill: let the decoder crop to the chosen area, so zooming in keeps full sharpness.
+        // Fit: decode the whole frame and draw it over a blurred copy ourselves.
+        const region = coverRegion(srcW, srcH, w, h, framing)
+        const sink =
+          framing.fit === 'cover'
+            ? new CanvasSink(videoTrack, {
+                width: w,
+                height: h,
+                fit: 'fill',
+                crop: {
+                  left: Math.round(region.x),
+                  top: Math.round(region.y),
+                  width: Math.max(2, Math.round(region.w)),
+                  height: Math.max(2, Math.round(region.h)),
+                },
+                poolSize: 3,
+              })
+            : new CanvasSink(videoTrack, { width: Math.min(srcW, w), poolSize: 3 })
         for await (const frame of sink.canvases()) {
           if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError')
-          ctx.drawImage(frame.canvas, 0, 0, w, h)
+          if (framing.fit === 'cover') {
+            ctx.drawImage(frame.canvas, 0, 0, w, h)
+          } else {
+            drawFrame(ctx, frame.canvas, frame.canvas.width, frame.canvas.height, w, h, framing)
+          }
           drawCaption(ctx, w, h, lines, frame.timestamp, style)
           await videoSource.add(frame.timestamp, frame.duration)
           onProgress(Math.min(1, frame.timestamp / duration))

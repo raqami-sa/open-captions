@@ -56,7 +56,11 @@ export async function startCapture(onEnded: () => void): Promise<Capture> {
   }
   let stream: MediaStream
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+    // Ask for a sharp, smooth picture; the defaults are low frame rate and low resolution.
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: true,
+    })
   } catch {
     throw new CaptureError('denied')
   }
@@ -68,7 +72,12 @@ export async function startCapture(onEnded: () => void): Promise<Capture> {
   }
 
   const mimeType = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m))
-  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+  const recorder = new MediaRecorder(stream, {
+    ...(mimeType ? { mimeType } : {}),
+    // The browser default (about 2.5 Mbit/s) makes tab recordings look muddy.
+    videoBitsPerSecond: 8_000_000,
+    audioBitsPerSecond: 192_000,
+  })
   const chunks: Blob[] = []
   recorder.ondataavailable = (event) => {
     if (event.data.size) chunks.push(event.data)

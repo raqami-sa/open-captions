@@ -6,12 +6,13 @@ export interface Word {
   end: number
 }
 
-export type ModelId = 'tiny' | 'base' | 'small'
+export type ModelId = 'tiny' | 'base' | 'small' | 'turbo'
 
 export const MODEL_REPOS: Record<ModelId, string> = {
   tiny: 'onnx-community/whisper-tiny_timestamped',
   base: 'onnx-community/whisper-base_timestamped',
   small: 'onnx-community/whisper-small_timestamped',
+  turbo: 'onnx-community/whisper-large-v3-turbo_timestamped',
 }
 
 export type WorkerIn = {
@@ -26,5 +27,6 @@ export type WorkerOut =
   | { type: 'device'; device: 'webgpu' | 'wasm' }
   | { type: 'download'; file: string; loaded: number; total: number }
   | { type: 'status'; status: 'loading' | 'transcribing' }
+  | { type: 'note'; note: 'turboNeedsGpu' }
   | { type: 'result'; words: Word[]; text: string }
   | { type: 'error'; message: string }

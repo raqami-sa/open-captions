@@ -14,7 +14,8 @@ import { downloadBlob, toAss, toSrt, toVtt } from '../lib/exporters'
 import { ensureFonts, FONTS, type FontName } from '../lib/fonts'
 import { useI18n } from '../i18n/context'
 import type { MessageKey } from '../i18n/messages'
-import { drawCaption, drawCover, drawSafeArea } from '../lib/renderer'
+import { drawCaption, drawSafeArea } from '../lib/renderer'
+import { DEFAULT_FRAMING, MAX_ZOOM, coverRegion, drawFrame, type Framing } from '../lib/framing'
 import {
   ASPECTS,
   PRESETS,
@@ -64,6 +65,8 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
   const [initial] = useState(loadStyle)
   const [style, setStyle] = useState<CaptionStyle>(initial.style)
   const [aspect, setAspect] = useState<AspectId>(initial.aspect)
+  const [framing, setFraming] = useState<Framing>(DEFAULT_FRAMING)
+  const dragRef = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null)
   const [exporting, setExporting] = useState<number | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   const url = useMemo(() => URL.createObjectURL(file), [file])
@@ -94,7 +97,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, previewW, previewH)
       if (video && video.videoWidth) {
-        drawCover(ctx, video, video.videoWidth, video.videoHeight, previewW, previewH)
+        drawFrame(ctx, video, video.videoWidth, video.videoHeight, previewW, previewH, framing)
       }
       drawCaption(ctx, previewW, previewH, lines, t, style)
       if (showSafe) drawSafeArea(ctx, previewW, previewH, aspect === '9:16')
@@ -102,7 +105,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [lines, style, aspect, showSafe, previewW, previewH, fontsReady])
+  }, [lines, style, aspect, framing, showSafe, previewW, previewH, fontsReady])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -165,6 +168,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
         lines,
         style,
         aspect,
+        framing,
         onProgress: setExporting,
         signal: controller.signal,
       })
@@ -201,8 +205,34 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
           ref={canvasRef}
           width={previewW}
           height={previewH}
-          style={{ aspectRatio: `${previewW} / ${previewH}` }}
+          style={{
+            aspectRatio: `${previewW} / ${previewH}`,
+            cursor: framing.fit === 'cover' ? 'grab' : 'default',
+            touchAction: 'none',
+          }}
           aria-label={t('editor.preview')}
+          onPointerDown={(e) => {
+            if (framing.fit !== 'cover') return
+            e.currentTarget.setPointerCapture(e.pointerId)
+            dragRef.current = { x: e.clientX, y: e.clientY, cx: framing.cx, cy: framing.cy }
+          }}
+          onPointerMove={(e) => {
+            const start = dragRef.current
+            const video = videoRef.current
+            if (!start || !video?.videoWidth) return
+            // Dragging moves the video inside the frame, so the visible area moves the other way.
+            const rect = e.currentTarget.getBoundingClientRect()
+            const region = coverRegion(video.videoWidth, video.videoHeight, previewW, previewH, framing)
+            const perPixelX = region.w / rect.width / video.videoWidth
+            const perPixelY = region.h / rect.height / video.videoHeight
+            setFraming((f) => ({
+              ...f,
+              cx: Math.min(1, Math.max(0, start.cx - (e.clientX - start.x) * perPixelX)),
+              cy: Math.min(1, Math.max(0, start.cy - (e.clientY - start.y) * perPixelY)),
+            }))
+          }}
+          onPointerUp={() => (dragRef.current = null)}
+          onPointerCancel={() => (dragRef.current = null)}
         />
       </div>
 
@@ -307,6 +337,29 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
               onChange={(e) => patch({ highlight: e.target.value })}
             />
           </label>
+          <label>
+            {t('style.fit')}
+            <select
+              value={framing.fit}
+              onChange={(e) => setFraming((f) => ({ ...f, fit: e.target.value as Framing['fit'] }))}
+            >
+              <option value="cover">{t('style.fitCover')}</option>
+              <option value="contain">{t('style.fitContain')}</option>
+            </select>
+          </label>
+          <label>
+            {t('style.zoom')}
+            <input
+              type="range"
+              min={1}
+              max={MAX_ZOOM}
+              step={0.05}
+              disabled={framing.fit !== 'cover'}
+              value={framing.zoom}
+              onChange={(e) => setFraming((f) => ({ ...f, zoom: Number(e.target.value) }))}
+            />
+          </label>
+          <button onClick={() => setFraming(DEFAULT_FRAMING)}>{t('style.resetFraming')}</button>
           <label className="check">
             <input
               type="checkbox"
@@ -320,6 +373,7 @@ export function Editor({ file, lines, commit, undo, redo, canUndo, canRedo }: Pr
             {t('style.safeArea')}
           </label>
         </div>
+        <small className="muted">{t('style.dragHint')}</small>
       </fieldset>
 
       <fieldset className="panel">
